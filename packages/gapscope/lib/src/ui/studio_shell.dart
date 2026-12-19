@@ -5,9 +5,11 @@ import '../addons/gapscope_addon.dart';
 import '../addons/theme_addon.dart';
 import '../inspector/gapscope_controller.dart';
 import '../models/story_data.dart';
+import '../overlay/overlay_registry.dart';
 import '../studio/gapscope_catalog.dart';
 import 'addon_panel.dart';
 import 'component_sidebar.dart';
+import 'overlay_inspector_layer.dart';
 import 'story_canvas.dart';
 
 /// Main studio shell for GapScope Studio
@@ -36,6 +38,7 @@ class _StudioShellState extends State<StudioShell> {
   bool _addonPanelVisible = true;
   late List<GapScopeAddon> _addons;
   late GapScopeController _inspectorController;
+  OverlayEntry? _overlayInspectorEntry;
 
   @override
   void initState() {
@@ -43,6 +46,8 @@ class _StudioShellState extends State<StudioShell> {
     _selectedStory = widget.initialStory;
     _addons = widget.addons;
     _inspectorController = GapScopeController();
+    _inspectorController.addListener(_syncOverlayInspector);
+    OverlayRegistry.instance.overlays.addListener(_onOverlayRegistryChanged);
   }
 
   @override
@@ -77,6 +82,71 @@ class _StudioShellState extends State<StudioShell> {
     });
   }
 
+  @override
+  void dispose() {
+    _inspectorController.removeListener(_syncOverlayInspector);
+    OverlayRegistry.instance.overlays.removeListener(_onOverlayRegistryChanged);
+    _removeOverlayInspector();
+    _inspectorController.dispose();
+    super.dispose();
+  }
+
+  void _syncOverlayInspector() {
+    if (_inspectorController.mode == GapScopeMode.overlay) {
+      _insertOverlayInspector();
+    } else {
+      _removeOverlayInspector();
+    }
+  }
+
+  void _onOverlayRegistryChanged() {
+    if (_inspectorController.mode != GapScopeMode.overlay ||
+        _overlayInspectorEntry == null) {
+      return;
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          _inspectorController.mode != GapScopeMode.overlay ||
+          _overlayInspectorEntry == null) {
+        return;
+      }
+
+      _removeOverlayInspector();
+      _insertOverlayInspector();
+    });
+  }
+
+  void _insertOverlayInspector() {
+    if (_overlayInspectorEntry != null) {
+      return;
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          _inspectorController.mode != GapScopeMode.overlay ||
+          _overlayInspectorEntry != null) {
+        return;
+      }
+
+      final overlay = Overlay.maybeOf(context, rootOverlay: true);
+      if (overlay == null) {
+        return;
+      }
+
+      _overlayInspectorEntry = OverlayEntry(
+        builder: (context) => const OverlayInspectorLayer(),
+      );
+      overlay.insert(_overlayInspectorEntry!);
+    });
+  }
+
+  void _removeOverlayInspector() {
+    _overlayInspectorEntry?.remove();
+    _overlayInspectorEntry?.dispose();
+    _overlayInspectorEntry = null;
+  }
+
   void _updateAddon(GapScopeAddon addon) {
     setState(() {
       _addons = [
@@ -103,35 +173,44 @@ class _StudioShellState extends State<StudioShell> {
       child: Builder(
         builder: (context) => Scaffold(
           appBar: _buildAppBar(context),
-          body: Row(
-            children: [
-              if (_sidebarVisible)
-                ComponentSidebar(
-                  catalog: widget.catalog,
-                  selectedStory: _selectedStory,
-                  onStorySelected: _selectStory,
-                  width: 300,
-                ),
-              Expanded(
-                child: _selectedStory != null
-                    ? StoryCanvas(
-                        story: _selectedStory!,
-                        key: ValueKey(_selectedStory!.id),
-                        inspectorEnabled:
-                            _inspectorController.mode != GapScopeMode.off,
-                        inspectorController: _inspectorController,
-                        themeState: themeState,
-                        deviceState: deviceState,
-                      )
-                    : _buildEmptyState(),
-              ),
-              if (_addonPanelVisible)
-                AddonPanel(
-                  addons: _addons,
-                  width: 300,
-                  onAddonChanged: _updateAddon,
-                ),
-            ],
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final showSidebar =
+                  _sidebarVisible && constraints.maxWidth >= 720;
+              final showAddonPanel =
+                  _addonPanelVisible && constraints.maxWidth >= 1120;
+
+              return Row(
+                children: [
+                  if (showSidebar)
+                    ComponentSidebar(
+                      catalog: widget.catalog,
+                      selectedStory: _selectedStory,
+                      onStorySelected: _selectStory,
+                      width: 280,
+                    ),
+                  Expanded(
+                    child: _selectedStory != null
+                        ? StoryCanvas(
+                            story: _selectedStory!,
+                            key: ValueKey(_selectedStory!.id),
+                            inspectorEnabled:
+                                _inspectorController.mode != GapScopeMode.off,
+                            inspectorController: _inspectorController,
+                            themeState: themeState,
+                            deviceState: deviceState,
+                          )
+                        : _buildEmptyState(),
+                  ),
+                  if (showAddonPanel)
+                    AddonPanel(
+                      addons: _addons,
+                      width: 320,
+                      onAddonChanged: _updateAddon,
+                    ),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -162,48 +241,36 @@ class _StudioShellState extends State<StudioShell> {
 
   PreferredSizeWidget _buildAppBar(BuildContext context) {
     return AppBar(
-      title: Text(widget.title),
-      backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-      actions: [
-        IconButton(
-          icon: Icon(_sidebarVisible ? Icons.menu_open : Icons.menu),
-          onPressed: _toggleSidebar,
-          tooltip: 'Toggle Sidebar',
-        ),
-        PopupMenuButton<GapScopeMode>(
-          icon: Icon(
-            _inspectorController.mode == GapScopeMode.off
-                ? Icons.brightness_5_outlined
-                : Icons.brightness_5,
+      titleSpacing: 0,
+      title: Row(
+        children: [
+          const SizedBox(width: 8),
+          IconButton(
+            icon: Icon(_sidebarVisible ? Icons.menu_open : Icons.menu),
+            onPressed: _toggleSidebar,
+            tooltip: 'Toggle component explorer',
           ),
-          tooltip: 'Inspector Mode',
-          initialValue: _inspectorController.mode,
-          onSelected: _setInspectorMode,
-          itemBuilder: (context) => const [
-            PopupMenuItem(
-              value: GapScopeMode.off,
-              child: Text('Off'),
-            ),
-            PopupMenuItem(
-              value: GapScopeMode.bounds,
-              child: Text('Bounds'),
-            ),
-            PopupMenuItem(
-              value: GapScopeMode.spacing,
-              child: Text('Spacing'),
-            ),
-            PopupMenuItem(
-              value: GapScopeMode.overlay,
-              child: Text('Overlays'),
-            ),
-          ],
-        ),
-        IconButton(
-          icon: Icon(_addonPanelVisible ? Icons.apps : Icons.apps_outlined),
-          onPressed: _toggleAddonPanel,
-          tooltip: 'Toggle Addon Panel',
-        ),
-      ],
+          const SizedBox(width: 8),
+          Expanded(child: Text(widget.title)),
+          _InspectorModeTabs(
+            selectedMode: _inspectorController.mode,
+            onModeSelected: _setInspectorMode,
+          ),
+          const SizedBox(width: 8),
+          IconButton(
+            icon: Icon(_addonPanelVisible ? Icons.tune : Icons.tune_outlined),
+            onPressed: _toggleAddonPanel,
+            tooltip: 'Toggle addons',
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      surfaceTintColor: Theme.of(context).colorScheme.surfaceTint,
+      bottom: PreferredSize(
+        preferredSize: const Size.fromHeight(1),
+        child: Divider(height: 1, color: Theme.of(context).dividerColor),
+      ),
     );
   }
 
@@ -226,6 +293,56 @@ class _StudioShellState extends State<StudioShell> {
           const Text('Choose a component story from the sidebar to preview'),
         ],
       ),
+    );
+  }
+}
+
+class _InspectorModeTabs extends StatelessWidget {
+  const _InspectorModeTabs({
+    required this.selectedMode,
+    required this.onModeSelected,
+  });
+
+  final GapScopeMode selectedMode;
+  final ValueChanged<GapScopeMode> onModeSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return SegmentedButton<GapScopeMode>(
+      showSelectedIcon: false,
+      style: ButtonStyle(
+        visualDensity: VisualDensity.compact,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: WidgetStateProperty.all(
+          const EdgeInsets.symmetric(horizontal: 12),
+        ),
+      ),
+      segments: const [
+        ButtonSegment(
+          value: GapScopeMode.off,
+          icon: Icon(Icons.visibility_off_outlined),
+          tooltip: 'Inspection off',
+        ),
+        ButtonSegment(
+          value: GapScopeMode.bounds,
+          icon: Icon(Icons.select_all),
+          tooltip: 'Inspect widget bounds',
+        ),
+        ButtonSegment(
+          value: GapScopeMode.spacing,
+          icon: Icon(Icons.straighten),
+          tooltip: 'Inspect spacing',
+        ),
+        ButtonSegment(
+          value: GapScopeMode.overlay,
+          icon: Icon(Icons.layers_outlined),
+          tooltip: 'Inspect overlays',
+        ),
+      ],
+      selected: {selectedMode},
+      onSelectionChanged: (selection) {
+        onModeSelected(selection.first);
+      },
     );
   }
 }

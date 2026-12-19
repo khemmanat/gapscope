@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gapscope/gapscope.dart';
 
@@ -183,6 +184,32 @@ void main() {
       expect(snapshot.depth, 2);
       expect(snapshot.visible, true);
       expect(snapshot.widgetType, 'Container');
+    });
+
+    test('GeometrySnapshot extracts text element details', () {
+      final renderParagraph = RenderParagraph(
+        const TextSpan(
+          text: 'Inspect me',
+          style: TextStyle(
+            color: Colors.red,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      );
+
+      final snapshot = GeometrySnapshot.fromRenderObject(
+        renderParagraph,
+        'text_detail',
+        0,
+      );
+
+      expect(snapshot.properties['text'], 'Inspect me');
+      expect(snapshot.properties['font size'], '18');
+      expect(snapshot.properties['font weight'], 'FontWeight.w700');
+      expect(snapshot.properties['text color'], '#FFF44336');
+      expect(snapshot.properties['render object'], 'RenderParagraph');
     });
   });
 

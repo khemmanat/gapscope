@@ -9,7 +9,6 @@ import 'overlay_type.dart';
 /// inspection and visualization of custom overlays like dialogs,
 /// bottom sheets, dropdowns, etc.
 class GapScopeOverlayRegion extends StatefulWidget {
-
   const GapScopeOverlayRegion({
     super.key,
     required this.child,
@@ -18,6 +17,7 @@ class GapScopeOverlayRegion extends StatefulWidget {
     this.name,
     this.isVisible = true,
   });
+
   /// The overlay widget to inspect
   final Widget child;
 
@@ -94,14 +94,7 @@ class _GapScopeOverlayRegionState extends State<GapScopeOverlayRegion> {
     final renderObject = _renderKey.currentContext?.findRenderObject();
     if (renderObject is RenderBox) {
       try {
-        final size = renderObject.size;
-        final position = renderObject.localToGlobal(Offset.zero);
-        final bounds = Rect.fromLTWH(
-          position.dx,
-          position.dy,
-          size.width,
-          size.height,
-        );
+        final bounds = _resolveVisibleBounds(renderObject);
 
         final overlayInfo = OverlayInfo(
           id: widget.id,
@@ -141,6 +134,60 @@ class _GapScopeOverlayRegionState extends State<GapScopeOverlayRegion> {
     }
 
     return depth;
+  }
+
+  Rect _resolveVisibleBounds(RenderBox renderObject) {
+    final bounds = _globalBoundsFor(renderObject);
+    final childBounds = <Rect>[];
+
+    void collect(RenderObject object) {
+      object.visitChildren((child) {
+        if (child is RenderBox && child.hasSize && !child.size.isEmpty) {
+          final childRect = _globalBoundsFor(child);
+          if (_isUsefulChildBounds(parent: bounds, child: childRect)) {
+            childBounds.add(childRect);
+          }
+        }
+        collect(child);
+      });
+    }
+
+    collect(renderObject);
+
+    if (childBounds.isEmpty) {
+      return bounds;
+    }
+
+    childBounds
+        .sort((a, b) => b.size.longestSide.compareTo(a.size.longestSide));
+    return childBounds.first;
+  }
+
+  Rect _globalBoundsFor(RenderBox box) {
+    final position = box.localToGlobal(Offset.zero);
+    return Rect.fromLTWH(
+      position.dx,
+      position.dy,
+      box.size.width,
+      box.size.height,
+    );
+  }
+
+  bool _isUsefulChildBounds({
+    required Rect parent,
+    required Rect child,
+  }) {
+    if (child.width < 16 || child.height < 16) {
+      return false;
+    }
+
+    final parentArea = parent.width * parent.height;
+    final childArea = child.width * child.height;
+    if (parentArea <= 0 || childArea <= 0) {
+      return false;
+    }
+
+    return childArea < parentArea * 0.5;
   }
 
   @override

@@ -66,21 +66,28 @@ class _ThemeAddonControlState extends State<ThemeAddonControl> {
         ),
         const SizedBox(height: 8),
         SegmentedButton<ThemeMode>(
+          showSelectedIcon: false,
+          style: ButtonStyle(
+            visualDensity: VisualDensity.compact,
+            padding: WidgetStateProperty.all(
+              const EdgeInsets.symmetric(horizontal: 10),
+            ),
+          ),
           segments: const [
             ButtonSegment(
               value: ThemeMode.system,
-              label: Text('System'),
               icon: Icon(Icons.brightness_auto),
+              tooltip: 'Use system theme',
             ),
             ButtonSegment(
               value: ThemeMode.light,
-              label: Text('Light'),
               icon: Icon(Icons.light_mode),
+              tooltip: 'Use light theme',
             ),
             ButtonSegment(
               value: ThemeMode.dark,
-              label: Text('Dark'),
               icon: Icon(Icons.dark_mode),
+              tooltip: 'Use dark theme',
             ),
           ],
           selected: {widget.addon.state.themeMode},

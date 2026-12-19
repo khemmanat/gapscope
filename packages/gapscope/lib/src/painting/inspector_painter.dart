@@ -11,7 +11,8 @@ import 'overlay_painter.dart';
 ///
 /// Coordinates all visualization layers and provides efficient
 /// rendering of bounds, spacing, and measurements.
-class InspectorPainter extends CustomPainter { // Selected OverlayInfo (dynamic to avoid circular import)
+class InspectorPainter extends CustomPainter {
+  // Selected OverlayInfo (dynamic to avoid circular import)
 
   const InspectorPainter({
     this.snapshots = const [],
@@ -25,7 +26,8 @@ class InspectorPainter extends CustomPainter { // Selected OverlayInfo (dynamic 
   final GeometrySnapshot? selectedSnapshot;
   final GapScopeMode mode;
   final MeasurementEngine? measurementEngine;
-  final List<dynamic> overlays; // OverlayInfo list (dynamic to avoid circular import)
+  final List<dynamic>
+      overlays; // OverlayInfo list (dynamic to avoid circular import)
   final dynamic selectedOverlay;
 
   @override
@@ -93,7 +95,11 @@ class InspectorPainter extends CustomPainter { // Selected OverlayInfo (dynamic 
 
     // Then paint spacing measurements
     final distances = measurementEngine!.findAllDistances(selectedSnapshot!);
-    GapPainter.paintAllDistances(canvas, distances);
+    GapPainter.paintAllDistances(
+      canvas,
+      distances,
+      showParentChild: false,
+    );
   }
 
   /// Paint overlay visualization mode
